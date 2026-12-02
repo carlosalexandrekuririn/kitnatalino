@@ -711,7 +711,7 @@ function vColab(){
     let warn='';if(b.ix.mat<0||b.ix.nome<0)warn='<div class="alert">Escolha as colunas de Matrícula e Nome.</div>';
     $('#cPrev').innerHTML=`${warn}<p class="note"><b>${fmtN(arr.length)}</b> válidos (${fmtN(novos)} novos, ${fmtN(arr.length-novos)} atualizados)${b.semDados?` · ${fmtN(b.semDados)} sem matrícula ou nome, ignorados`:''}${b.dup?` · ${fmtN(b.dup)} matrículas repetidas (vale a última)`:''}${b.nascInval?` · ${fmtN(b.nascInval)} datas de nascimento não reconhecidas (ficam em branco)`:''}</p>
      ${b.pontoNao.size?`<div class="alert">Pontos da planilha não cadastrados: ${[...b.pontoNao].slice(0,6).map(h).join(', ')}${b.pontoNao.size>6?'…':''}. Essas linhas ficam com o ponto padrão.</div>`:''}
-     <div class="tbl"><table class="rsp"><thead><tr><th>Nome</th><th>Matrícula</th><th>Setor</th><th>Ponto</th></tr></thead><tbody>${arr.slice(0,5).map(c=>`<tr><td class="first">${h(c.nome)}</td>${td('Matrícula',`<span class="mono">${h(c.matricula)}</span>`)}${td('Setor',h(c.setor||'—'))}${td('Ponto',h(c.localId?nomeLocal(c.localId):'—'))}</tr>`).join('')}</tbody></table></div>`;
+     <div class="tbl"><table class="rsp"><thead><tr><th>Nome</th><th>Matrícula</th><th>Setor</th><th>Ponto</th><th>Nascimento</th></tr></thead><tbody>${arr.slice(0,5).map(c=>`<tr><td class="first">${h(c.nome)}</td>${td('Matrícula',`<span class="mono">${h(c.matricula)}</span>`)}${td('Setor',h(c.setor||'—'))}${td('Ponto',h(c.localId?nomeLocal(c.localId):'—'))}${td('Nascimento',c.nasc?h(c.nasc):'—')}</tr>`).join('')}</tbody></table></div>`;
     $('#cGo').disabled=!arr.length||b.ix.mat<0||b.ix.nome<0;
   }
   async function runImport(){
