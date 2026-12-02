@@ -220,6 +220,7 @@ const slug=s=>norm(s).replace(/[^a-z0-9._-]/g,'');
 function normNasc(v){
   if(v==null||v==='')return '';
   const p2=n=>String(n).padStart(2,'0');
+  if(v instanceof Date)return isNaN(v)?'':p2(v.getDate())+'/'+p2(v.getMonth()+1)+'/'+v.getFullYear();
   if(typeof v==='number'){const d=new Date(Math.round((v-25569)*86400000));return isNaN(d)?'':p2(d.getUTCDate())+'/'+p2(d.getUTCMonth()+1)+'/'+d.getUTCFullYear()}
   const s=String(v).trim();
   if(/^\d{4,5}(\.\d+)?$/.test(s))return normNasc(Number(s));
@@ -677,8 +678,9 @@ function vColab(){
     const f=$('#cFile').files[0];if(!f)return;$('#cMap').innerHTML='<p class="note">Lendo a planilha…</p>';
     try{const X=await loadXLSX();const wb=X.read(await f.arrayBuffer(),{type:'array'});const ws=wb.Sheets[wb.SheetNames[0]];
       const aoa=X.utils.sheet_to_json(ws,{header:1,defval:'',raw:false}).filter(r=>r.some(c=>String(c).trim()!==''));
+      const rawAoa=X.utils.sheet_to_json(ws,{header:1,defval:'',raw:true}).filter(r=>r.some(c=>String(c).trim()!==''));
       if(aoa.length<2){$('#cMap').innerHTML='<div class="alert">A planilha está vazia ou só tem o cabeçalho.</div>';return}
-      const head=aoa[0].map(x=>String(x).trim());parsed={head,rows:aoa.slice(1),name:f.name};
+      const head=aoa[0].map(x=>String(x).trim());parsed={head,rows:aoa.slice(1),rawRows:rawAoa.slice(1),name:f.name};
       const guess={};COLS.forEach(([k,,re])=>{const i=head.findIndex(x=>re.test(norm(x)));guess[k]=i>=0&&!Object.values(guess).includes(i)?i:-1});
       $('#cMap').innerHTML=`<p class="note"><b>${h(f.name)}</b> · ${fmtN(parsed.rows.length)} linhas · aba “${h(wb.SheetNames[0])}”</p>
        <div class="row">${COLS.map(([k,t])=>`<label for="map-${k}">${t}<select id="map-${k}"><option value="-1">— não usar —</option>${head.map((x,i)=>`<option value="${i}" ${guess[k]===i?'selected':''}>${h(x||'Coluna '+(i+1))}</option>`).join('')}</select></label>`).join('')}</div>
@@ -695,13 +697,13 @@ function vColab(){
     const ix=Object.fromEntries(COLS.map(([k])=>[k,parseInt($('#map-'+k).value,10)]));
     const byName=new Map([...S.locais.values()].map(l=>[norm(l.nome),l.id]));const def=$('#cDef').value||null;
     const out=new Map();let semDados=0,dup=0,pontoNao=new Set(),nascInval=0;
-    for(const r of parsed.rows){
+    for(let k=0;k<parsed.rows.length;k++){const r=parsed.rows[k],rr=parsed.rawRows?parsed.rawRows[k]:null;
       const mat=ix.mat>=0?String(r[ix.mat]).trim():'',nome=ix.nome>=0?String(r[ix.nome]).trim():'';
       const id=slug(mat);if(!id||!nome){semDados++;continue}
       let localId=def;const pRaw=ix.ponto>=0?String(r[ix.ponto]).trim():'';
       if(pRaw){const m=byName.get(norm(pRaw));if(m)localId=m;else pontoNao.add(pRaw)}
       if(out.has(id))dup++;
-      const nasc=ix.nasc>=0?normNasc(r[ix.nasc]):'';if(ix.nasc>=0&&r[ix.nasc]!==''&&!nasc)nascInval++;
+      const nasc=ix.nasc>=0?(normNasc(r[ix.nasc])||(rr?normNasc(rr[ix.nasc]):'')):'';if(ix.nasc>=0&&r[ix.nasc]!==''&&!nasc)nascInval++;
       out.set(id,{matricula:mat,nome,setor:ix.setor>=0?String(r[ix.setor]).trim():'',localId,pontoPlanilha:pRaw||null,nasc:nasc||null,situacao:ix.situacao>=0?(String(r[ix.situacao]).trim()||null):null});
     }
     return {ix,out,semDados,dup,pontoNao,nascInval};
