@@ -508,7 +508,6 @@ function vEntregar(){
     <label for="eMat">Matrícula do colaborador<input id="eMat" required inputmode="numeric" autocomplete="off" enterkeyhint="next"></label>
     <div id="eInfo"></div>
     <label for="eNome">Nome do colaborador<input id="eNome" required autocomplete="off"></label>
-    <label for="eNasc">Data de nascimento <small>(peça ao colaborador para confirmar)</small><input id="eNasc" placeholder="dd/mm/aaaa" inputmode="numeric" autocomplete="off"></label><div id="eNascMsg"></div>
     <div class="row"><label for="eQtd">Quantidade<input id="eQtd" type="number" min="1" value="1" required inputmode="numeric"></label>
      <label for="eObs">Observação (opcional)<input id="eObs" placeholder="ex.: retirado por terceiro autorizado"></label></div>
     <div id="eForce" hidden><label class="chk"><input type="checkbox" id="eForceChk">Entregar mesmo assim (fica sinalizado no histórico)</label></div>
@@ -528,28 +527,17 @@ function vEntregar(){
     let html='',needForce=false;
     if(done)html=`<div class="alert">Já recebeu kit em <b>${h(nomeLocal(done.origem))}</b>, entregue por <b>${h(nomeUser(done.por,done.porNome))}</b> em ${fmtD(done.ts)}.</div>`;
     else if(c){html=`<div class="info">${h(c.nome)}${c.setor?' · '+h(c.setor):''}${c.localId?' · previsto: '+h(nomeLocal(c.localId)):''}</div>`;
+      html+=c.nasc?`<div class="info">Data de nascimento: <b>${h(c.nasc)}</b></div><label class="chk"><input type="checkbox" id="eNascOk">Conferi a data de nascimento com o colaborador</label>`:'<div class="note">Data de nascimento não cadastrada.</div>';
       if(c.situacao)html+=norm(c.situacao)==='ativo'?`<div class="info">Situação: ${h(c.situacao)}</div>`:`<div class="alert"><b>Situação: ${h(c.situacao)}</b>. Confirme com o colaborador antes de entregar. A entrega pode seguir e fica sinalizada no histórico.</div>`;
       if(c.localId&&local&&c.localId!==local)html+=`<div class="alert">Previsto para outro ponto (${h(nomeLocal(c.localId))}). A entrega é permitida e fica sinalizada.</div>`;
       if(fromInput&&id!==lastMat)$('#eNome').value=c.nome}
     else if(id&&S.colabs.size){html=`<div class="alert">Matrícula fora da lista importada. Confira o número.</div>`;needForce=true}
     if(fromInput)lastMat=id;
     info.innerHTML=html;force.hidden=!needForce;if(!needForce)$('#eForceChk').checked=false;
-    nascCheck();
-  }
-  // confirmação por data de nascimento: só avisa, nunca bloqueia
-  function nascCheck(){
-    const raw=$('#eNasc').value.trim(),m=$('#eNascMsg');
-    const c=slug($('#eMat').value.trim())&&S.colabs.get('m-'+slug($('#eMat').value.trim()));
-    if(!raw){m.innerHTML='';return}
-    const v=normNasc(raw);
-    if(!v){m.innerHTML='<div class="alert">Use o formato dd/mm/aaaa.</div>';return}
-    if(!c||!c.nasc){m.innerHTML='<div class="info">Sem data cadastrada para este colaborador. Fica registrado no histórico.</div>';return}
-    m.innerHTML=v===c.nasc?'<div class="info">Data de nascimento confirmada.</div>':'<div class="alert">A data não confere com a lista. A entrega pode seguir, mas fica sinalizada no histórico.</div>';
   }
   if(!locaisPermitidos().length)$('#eMsg').innerHTML='<div class="alert">Nenhum ponto liberado para você. Peça ao administrador para vincular seu usuário a um ponto.</div>';
   $('#eLocal').onchange=()=>{showSaldo();feed();lookup(false)};
   $('#eMat').oninput=()=>lookup(true);
-  $('#eNasc').oninput=nascCheck;
   $('#fEnt').onsubmit=async e=>{e.preventDefault();
     const local=$('#eLocal').value,mat=$('#eMat').value.trim(),matId=slug(mat),qtd=parseInt($('#eQtd').value,10);
     const msg=t=>$('#eMsg').innerHTML=t?`<div class="alert">${t}</div>`:'';
@@ -561,9 +549,8 @@ function vEntregar(){
     const btn=$('#eBtn');btn.disabled=true;
     try{
       const extra={};if(!c&&S.colabs.size)extra.foraLista=true;if(c&&c.localId&&c.localId!==local)extra.foraPonto=c.localId;if(c&&c.setor)extra.setor=c.setor;
-      const nv=normNasc($('#eNasc').value);
       if(c&&c.situacao)extra.situacao=c.situacao;
-      extra.nasc=!nv?'nao_informada':!c||!c.nasc?'sem_cadastro':nv===c.nasc?'confirmada':'divergente';
+      extra.nasc=!c||!c.nasc?'sem_cadastro':$('#eNascOk').checked?'conferida':'nao_conferida';
       const ts=Date.now(),movRef=S.db.collection('movimentos').doc(),ref=S.db.doc('matriculas/m-'+matId);
       const mov={tipo:'entrega',origem:local,qtd,colab:$('#eNome').value.trim(),matricula:mat,obs:$('#eObs').value.trim(),...extra,por:S.me.id,porNome:S.me.nome,porLogin:S.me.login,dev:null,ts};
       // transação: checa a matrícula e grava o movimento de forma atômica (evita entrega dupla em dois pontos)
@@ -575,7 +562,7 @@ function vEntregar(){
         return null;
       });
       if(clash){msg(`A matrícula <b>${h(mat)}</b> já recebeu kit em <b>${h(nomeLocal(clash.localId))}</b>, entregue por <b>${h(nomeUser(clash.por,clash.porNome))}</b> em ${fmtD(clash.ts)}.`);return}
-      msg('');['eMat','eNome','eNasc','eObs'].forEach(i=>$('#'+i).value='');$('#eQtd').value=1;$('#eForceChk').checked=false;lastMat='';lookup(false);$('#eMat').focus();
+      msg('');['eMat','eNome','eObs'].forEach(i=>$('#'+i).value='');$('#eQtd').value=1;$('#eForceChk').checked=false;lastMat='';lookup(false);$('#eMat').focus();
       toast('Entrega registrada para '+mat+'.');
     }catch(err){if(err&&err.code)handleWriteErr(err);else msg('Não foi possível registrar. Tente de novo.')}
     finally{btn.disabled=false}
@@ -756,7 +743,7 @@ function vHistorico(){
     $('#hTbl').innerHTML=rows.length?`<table class="rsp"><thead><tr><th>Quando / tipo</th><th>Ponto</th><th>Detalhe</th><th>Usuário</th><th class="num">Qtd</th><th></th></tr></thead><tbody>${show.map(m=>`<tr>
       <td class="first"><span class="pill p-${m.estornado?'estorno':m.tipo}">${TIPOS[m.tipo]}${m.estornado?' estornada':''}</span> <span class="mono dim">${fmtD(m.ts)}</span></td>
       ${td('Ponto',h(nomeLocal(m.origem))+(m.tipo==='transf'?' → '+h(nomeLocal(m.destino)):''))}
-      ${td('Detalhe',(m.tipo==='entrega'||m.tipo==='estorno'?h(m.colab)+' <span class="mono">'+h(m.matricula)+'</span>':'')+(m.foraLista?' <span class="pill p-flag">fora da lista</span>':'')+(m.situacao&&norm(m.situacao)!=='ativo'?' <span class="pill p-flag">'+h(m.situacao)+'</span>':'')+(m.nasc==='divergente'?' <span class="pill p-flag">nasc. divergente</span>':m.nasc==='nao_informada'?' <span class="pill">nasc. não informada</span>':'')+(m.foraPonto?' <span class="pill p-flag">previsto: '+h(nomeLocal(m.foraPonto))+'</span>':'')+(m.obs?'<div class="note">'+h(m.obs)+'</div>':''))}
+      ${td('Detalhe',(m.tipo==='entrega'||m.tipo==='estorno'?h(m.colab)+' <span class="mono">'+h(m.matricula)+'</span>':'')+(m.foraLista?' <span class="pill p-flag">fora da lista</span>':'')+(m.situacao&&norm(m.situacao)!=='ativo'?' <span class="pill p-flag">'+h(m.situacao)+'</span>':'')+(m.nasc==='nao_conferida'?' <span class="pill p-flag">nasc. não conferida</span>':m.nasc==='sem_cadastro'?' <span class="pill">sem data cadastrada</span>':'')+(m.foraPonto?' <span class="pill p-flag">previsto: '+h(nomeLocal(m.foraPonto))+'</span>':'')+(m.obs?'<div class="note">'+h(m.obs)+'</div>':''))}
       ${td('Usuário',h(nomeUser(m.por,m.porNome))+' <span class="mono dim">'+h(m.porLogin)+'</span>')}${td('Qtd',fmtN(m.qtd),'num')}
       <td>${m.tipo==='entrega'&&!m.estornado&&can('estornar')?`<button class="btn danger sm" data-est="${m.id}">Estornar</button>`:''}</td></tr>`).join('')}</tbody></table>
       ${rows.length>300?`<p class="note">Mostrando 300 de ${fmtN(rows.length)}. Use os filtros ou exporte o CSV.</p>`:''}`:'<div class="empty">Nenhum movimento com esses filtros.</div>';
