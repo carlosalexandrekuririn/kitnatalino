@@ -528,6 +528,7 @@ function vEntregar(){
     let html='',needForce=false;
     if(done)html=`<div class="alert">Já recebeu kit em <b>${h(nomeLocal(done.origem))}</b>, entregue por <b>${h(nomeUser(done.por,done.porNome))}</b> em ${fmtD(done.ts)}.</div>`;
     else if(c){html=`<div class="info">${h(c.nome)}${c.setor?' · '+h(c.setor):''}${c.localId?' · previsto: '+h(nomeLocal(c.localId)):''}</div>`;
+      if(c.situacao)html+=norm(c.situacao)==='ativo'?`<div class="info">Situação: ${h(c.situacao)}</div>`:`<div class="alert"><b>Situação: ${h(c.situacao)}</b>. Confirme com o colaborador antes de entregar. A entrega pode seguir e fica sinalizada no histórico.</div>`;
       if(c.localId&&local&&c.localId!==local)html+=`<div class="alert">Previsto para outro ponto (${h(nomeLocal(c.localId))}). A entrega é permitida e fica sinalizada.</div>`;
       if(fromInput&&id!==lastMat)$('#eNome').value=c.nome}
     else if(id&&S.colabs.size){html=`<div class="alert">Matrícula fora da lista importada. Confira o número.</div>`;needForce=true}
@@ -561,6 +562,7 @@ function vEntregar(){
     try{
       const extra={};if(!c&&S.colabs.size)extra.foraLista=true;if(c&&c.localId&&c.localId!==local)extra.foraPonto=c.localId;if(c&&c.setor)extra.setor=c.setor;
       const nv=normNasc($('#eNasc').value);
+      if(c&&c.situacao)extra.situacao=c.situacao;
       extra.nasc=!nv?'nao_informada':!c||!c.nasc?'sem_cadastro':nv===c.nasc?'confirmada':'divergente';
       const ts=Date.now(),movRef=S.db.collection('movimentos').doc(),ref=S.db.doc('matriculas/m-'+matId);
       const mov={tipo:'entrega',origem:local,qtd,colab:$('#eNome').value.trim(),matricula:mat,obs:$('#eObs').value.trim(),...extra,por:S.me.id,porNome:S.me.nome,porLogin:S.me.login,dev:null,ts};
@@ -631,7 +633,7 @@ function vEstoque(){
 let xlsxP=null;
 function loadXLSX(){if(window.XLSX)return Promise.resolve(window.XLSX);
   return xlsxP||(xlsxP=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=()=>ok(window.XLSX);s.onerror=()=>{xlsxP=null;no(new Error('xlsx'))};document.head.appendChild(s)}))}
-const COLS=[['mat','Matrícula',/matr|chapa|registro|^re$|cracha|codigo|^cod/],['nome','Nome',/nome|colaborador|funcionario/],['setor','Setor',/setor|area|depart|centro|cargo|funcao/],['ponto','Ponto de entrega',/ponto|local|unidade|filial|entrega|planta/],['nasc','Data de nascimento',/nasc|aniver/]];
+const COLS=[['mat','Matrícula',/matr|chapa|registro|^re$|cracha|codigo|^cod/],['nome','Nome',/nome|colaborador|funcionario/],['setor','Setor',/setor|area|depart|centro|cargo|funcao/],['ponto','Ponto de entrega',/ponto|local|unidade|filial|entrega|planta/],['nasc','Data de nascimento',/nasc|aniver/],['situacao','Situação do colaborador',/situa/]];
 function vColab(){
   const imp=can('colaboradores');
   setView(`<div><h1>Colaboradores</h1><p class="sub">Lista de quem tem direito ao kit. Com ela, a matrícula preenche o nome e o painel mostra os pendentes.</p></div>
@@ -711,7 +713,7 @@ function vColab(){
       if(pRaw){const m=byName.get(norm(pRaw));if(m)localId=m;else pontoNao.add(pRaw)}
       if(out.has(id))dup++;
       const nasc=ix.nasc>=0?normNasc(r[ix.nasc]):'';if(ix.nasc>=0&&r[ix.nasc]!==''&&!nasc)nascInval++;
-      out.set(id,{matricula:mat,nome,setor:ix.setor>=0?String(r[ix.setor]).trim():'',localId,pontoPlanilha:pRaw||null,nasc:nasc||null});
+      out.set(id,{matricula:mat,nome,setor:ix.setor>=0?String(r[ix.setor]).trim():'',localId,pontoPlanilha:pRaw||null,nasc:nasc||null,situacao:ix.situacao>=0?(String(r[ix.situacao]).trim()||null):null});
     }
     return {ix,out,semDados,dup,pontoNao,nascInval};
   }
@@ -754,7 +756,7 @@ function vHistorico(){
     $('#hTbl').innerHTML=rows.length?`<table class="rsp"><thead><tr><th>Quando / tipo</th><th>Ponto</th><th>Detalhe</th><th>Usuário</th><th class="num">Qtd</th><th></th></tr></thead><tbody>${show.map(m=>`<tr>
       <td class="first"><span class="pill p-${m.estornado?'estorno':m.tipo}">${TIPOS[m.tipo]}${m.estornado?' estornada':''}</span> <span class="mono dim">${fmtD(m.ts)}</span></td>
       ${td('Ponto',h(nomeLocal(m.origem))+(m.tipo==='transf'?' → '+h(nomeLocal(m.destino)):''))}
-      ${td('Detalhe',(m.tipo==='entrega'||m.tipo==='estorno'?h(m.colab)+' <span class="mono">'+h(m.matricula)+'</span>':'')+(m.foraLista?' <span class="pill p-flag">fora da lista</span>':'')+(m.nasc==='divergente'?' <span class="pill p-flag">nasc. divergente</span>':m.nasc==='nao_informada'?' <span class="pill">nasc. não informada</span>':'')+(m.foraPonto?' <span class="pill p-flag">previsto: '+h(nomeLocal(m.foraPonto))+'</span>':'')+(m.obs?'<div class="note">'+h(m.obs)+'</div>':''))}
+      ${td('Detalhe',(m.tipo==='entrega'||m.tipo==='estorno'?h(m.colab)+' <span class="mono">'+h(m.matricula)+'</span>':'')+(m.foraLista?' <span class="pill p-flag">fora da lista</span>':'')+(m.situacao&&norm(m.situacao)!=='ativo'?' <span class="pill p-flag">'+h(m.situacao)+'</span>':'')+(m.nasc==='divergente'?' <span class="pill p-flag">nasc. divergente</span>':m.nasc==='nao_informada'?' <span class="pill">nasc. não informada</span>':'')+(m.foraPonto?' <span class="pill p-flag">previsto: '+h(nomeLocal(m.foraPonto))+'</span>':'')+(m.obs?'<div class="note">'+h(m.obs)+'</div>':''))}
       ${td('Usuário',h(nomeUser(m.por,m.porNome))+' <span class="mono dim">'+h(m.porLogin)+'</span>')}${td('Qtd',fmtN(m.qtd),'num')}
       <td>${m.tipo==='entrega'&&!m.estornado&&can('estornar')?`<button class="btn danger sm" data-est="${m.id}">Estornar</button>`:''}</td></tr>`).join('')}</tbody></table>
       ${rows.length>300?`<p class="note">Mostrando 300 de ${fmtN(rows.length)}. Use os filtros ou exporte o CSV.</p>`:''}`:'<div class="empty">Nenhum movimento com esses filtros.</div>';
