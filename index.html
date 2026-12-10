@@ -509,6 +509,8 @@ function vEntregar(){
    <form id="fEnt"><label for="eLocal">Ponto de entrega<select id="eLocal" required></select></label>
     <div class="saldo" id="eSaldo"></div>
     <label for="eMat">Matrícula do colaborador<input id="eMat" required inputmode="numeric" autocomplete="off" enterkeyhint="next"></label>
+    <button type="button" class="btn ghost" id="eBuscaBtn">Não sei a matrícula: buscar por nome</button>
+    <div id="eBusca" hidden><label for="eBuscaQ">Nome e sobrenome<input id="eBuscaQ" autocomplete="off" placeholder="ex.: carlos gonzaga"></label><div id="eBuscaRes"></div></div>
     <div id="eInfo"></div>
     <label for="eNome">Nome do colaborador<input id="eNome" required autocomplete="off"></label>
     <div class="row"><label for="eQtd">Quantidade<input id="eQtd" type="number" min="1" value="1" required inputmode="numeric"></label>
@@ -541,6 +543,14 @@ function vEntregar(){
   if(!locaisPermitidos().length)$('#eMsg').innerHTML='<div class="alert">Nenhum ponto liberado para você. Peça ao administrador para vincular seu usuário a um ponto.</div>';
   $('#eLocal').onchange=()=>{showSaldo();feed();lookup(false)};
   $('#eMat').oninput=()=>lookup(true);
+  $('#eBuscaBtn').onclick=()=>{const b=$('#eBusca');b.hidden=!b.hidden;if(!b.hidden)$('#eBuscaQ').focus()};
+  $('#eBuscaQ').oninput=()=>{
+    const toks=norm($('#eBuscaQ').value).split(/\s+/).filter(Boolean),res=$('#eBuscaRes');
+    if(toks.join('').length<3){res.innerHTML='<p class="note">Digite pelo menos nome e sobrenome.</p>';return}
+    const hits=[...S.colabs.values()].filter(c=>{const n=norm(c.nome);return toks.every(t=>n.includes(t))}).sort((a,b)=>a.nome.localeCompare(b.nome)).slice(0,20);
+    res.innerHTML=hits.length?hits.map(c=>`<button type="button" class="btn ghost bsel" data-m="${h(c.matricula)}" style="display:block;width:100%;text-align:left;margin:4px 0">${h(c.nome)} <span class="mono">· ${h(c.matricula)}</span><small> ${h(c.setor||'')}${c.situacao&&norm(c.situacao)!=='ativo'?' · '+h(c.situacao):''}</small></button>`).join(''):'<p class="note">Ninguém encontrado com esse nome.</p>';
+    res.querySelectorAll('.bsel').forEach(btn=>btn.onclick=()=>{$('#eMat').value=btn.dataset.m;$('#eBusca').hidden=true;$('#eBuscaQ').value='';lookup(true);$('#eNome').focus()});
+  };
   $('#fEnt').onsubmit=async e=>{e.preventDefault();
     const local=$('#eLocal').value,mat=$('#eMat').value.trim(),matId=slug(mat),qtd=parseInt($('#eQtd').value,10);
     const msg=t=>$('#eMsg').innerHTML=t?`<div class="alert">${t}</div>`:'';
