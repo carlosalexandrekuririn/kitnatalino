@@ -615,6 +615,8 @@ function vLote(){
     <div class="saldo" id="lSaldo"></div>
     <div class="row"><label for="lRetMat">Matrícula de quem retira<input id="lRetMat" inputmode="numeric" autocomplete="off" required></label>
      <label for="lRetNome">Nome de quem retira<input id="lRetNome" autocomplete="off" required></label></div>
+    <button type="button" class="btn ghost" id="lRetBuscaBtn">Não sei a matrícula de quem retira: buscar por nome</button>
+    <div id="lRetBusca" hidden><label for="lRetBuscaQ">Nome e sobrenome<input id="lRetBuscaQ" autocomplete="off" placeholder="ex.: carlos gonzaga"></label><div id="lRetBuscaRes"></div></div>
     <label class="chk"><input type="checkbox" id="lRetOk">Declaro que os colaboradores listados autorizaram esta retirada</label>
     <h2>Quem está levando</h2>
     <div class="row"><label for="lMat">Matrícula<input id="lMat" inputmode="numeric" autocomplete="off" enterkeyhint="done"></label>
@@ -648,6 +650,16 @@ function vLote(){
     $('#lGo').disabled=!lista.length;
   }
   $('#lLocal').onchange=showSaldoL;
+  // quem retira: o nome aparece ao digitar a matrícula; também pode buscar por nome
+  $('#lRetMat').oninput=()=>{const id=slug($('#lRetMat').value.trim()),c=id&&S.colabs.get('m-'+id);if(c)$('#lRetNome').value=c.nome};
+  $('#lRetBuscaBtn').onclick=()=>{const b=$('#lRetBusca');b.hidden=!b.hidden;if(!b.hidden)$('#lRetBuscaQ').focus()};
+  $('#lRetBuscaQ').oninput=()=>{
+    const toks=norm($('#lRetBuscaQ').value).split(/\s+/).filter(Boolean),res=$('#lRetBuscaRes');
+    if(toks.join('').length<3){res.innerHTML='<p class="note">Digite pelo menos nome e sobrenome.</p>';return}
+    const hits=[...S.colabs.values()].filter(c=>{const n=norm(c.nome);return toks.every(t=>n.includes(t))}).sort((a,b)=>a.nome.localeCompare(b.nome)).slice(0,20);
+    res.innerHTML=hits.length?hits.map(c=>`<button type="button" class="btn ghost bsel" data-m="${h(c.matricula)}" data-n="${h(c.nome)}" style="display:block;width:100%;text-align:left;margin:4px 0">${h(c.nome)} <span class="mono">· ${h(c.matricula)}</span><small> ${h(c.setor||'')}</small></button>`).join(''):'<p class="note">Ninguém encontrado com esse nome.</p>';
+    res.querySelectorAll('.bsel').forEach(btn=>btn.onclick=()=>{$('#lRetMat').value=btn.dataset.m;$('#lRetNome').value=btn.dataset.n;$('#lRetBusca').hidden=true;$('#lRetBuscaQ').value='';res.innerHTML=''});
+  };
   $('#lAdd').onclick=()=>add($('#lMat').value.trim());
   $('#lMat').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add($('#lMat').value.trim())}};
   $('#lBuscaBtn').onclick=()=>{const b=$('#lBusca');b.hidden=!b.hidden;if(!b.hidden)$('#lBuscaQ').focus()};
