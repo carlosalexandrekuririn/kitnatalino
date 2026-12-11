@@ -428,7 +428,7 @@ function renderLogin(msg){
 }
 
 // ---------- shell ----------
-const VIEWS=[['painel','Painel','painel'],['entregar','Entregar','entregar'],['transferir','Transferir','transferir'],['estoque','Estoque','estoque'],['colaboradores','Colaboradores','colaboradores'],['historico','Histórico','historico'],['cadastros','Cadastros',null]];
+const VIEWS=[['painel','Painel','painel'],['entregar','Entregar','entregar'],['transferir','Transferir','transferir'],['estoque','Estoque','estoque'],['colaboradores','Colaboradores','colaboradores'],['historico','Histórico','historico'],['lote','Retirada em lote','entregar'],['cadastros','Cadastros',null]];
 const viewsAllowed=()=>VIEWS.filter(([id,,p])=>id==='cadastros'?(can('pontos')||can('usuarios')||can('perfis')):can(p));
 function go(v){S.view=v;S.editing=null;closeSheet();renderShell();window.scrollTo(0,0)}
 function renderShell(){
@@ -463,7 +463,7 @@ function renderShell(){
   };
   updateDyn.key=permKey();
   if(!S.view){$('#view').innerHTML='<div class="empty">Seu nível de acesso ainda não tem permissões. Fale com o administrador.</div>';return}
-  ({painel:vPainel,entregar:vEntregar,transferir:vTransferir,estoque:vEstoque,colaboradores:vColab,historico:vHistorico,cadastros:vCadastros})[S.view]();
+  ({painel:vPainel,entregar:vEntregar,lote:vLote,transferir:vTransferir,estoque:vEstoque,colaboradores:vColab,historico:vHistorico,cadastros:vCadastros})[S.view]();
   if(S.readOnly)$('#view').insertAdjacentHTML('afterbegin','<div class="alert">Seu acesso ao link é somente leitura: você vê os dados, mas não consegue salvar. Peça ao dono do app para te compartilhar como Colaborador.</div>');
 }
 const permKey=()=>S.me.perfilId+'|'+JSON.stringify(perfilOf(S.me)?.permissoes||{})+'|'+S.me.localId+'|'+S.me.nome;
@@ -605,6 +605,95 @@ function vEntregar(){
 
 // ---------- TRANSFERIR ----------
 // ---------- TRANSFERIR ----------
+function vLote(){
+  const lp=locaisPermitidos();let lista=[];
+  setView(`<section class="panel"><div><h1>Retirada em lote</h1><p class="sub">Uma pessoa retira kits para várias. Cada colaborador recebe o seu kit, com registro de quem retirou. Ou todos são gravados, ou nenhum.</p></div>
+   <form id="fLote">
+    <div class="row"><label for="lLocal">Ponto de entrega<select id="lLocal" required></select></label></div>
+    <div class="saldo" id="lSaldo"></div>
+    <div class="row"><label for="lRetMat">Matrícula de quem retira<input id="lRetMat" inputmode="numeric" autocomplete="off" required></label>
+     <label for="lRetNome">Nome de quem retira<input id="lRetNome" autocomplete="off" required></label></div>
+    <label class="chk"><input type="checkbox" id="lRetOk">Declaro que os colaboradores listados autorizaram esta retirada</label>
+    <h2>Quem está levando</h2>
+    <div class="row"><label for="lMat">Matrícula<input id="lMat" inputmode="numeric" autocomplete="off" enterkeyhint="done"></label>
+     <button type="button" class="btn" id="lAdd">Adicionar</button></div>
+    <button type="button" class="btn ghost" id="lBuscaBtn">Não sei a matrícula: buscar por nome</button>
+    <div id="lBusca" hidden><label for="lBuscaQ">Nome e sobrenome<input id="lBuscaQ" autocomplete="off" placeholder="ex.: carlos gonzaga"></label><div id="lBuscaRes"></div></div>
+    <div id="lMsg"></div>
+    <div id="lList"></div>
+    <div class="btns"><button class="btn" id="lGo" type="submit" disabled>Confirmar retirada</button></div>
+   </form></section>`,[()=>{
+    const sel=$('#lLocal');fillSelect(sel,locOpts(lp),lp.length>1?'Escolha o ponto':null);
+    if(!sel.dataset.init){sel.dataset.init=1;if(S.me.localId&&lp.some(l=>l.id===S.me.localId))sel.value=S.me.localId}
+    showSaldoL();render();
+  }]);
+  const msgL=t=>$('#lMsg').innerHTML=t?`<div class="alert">${t}</div>`:'';
+  function showSaldoL(){const id=$('#lLocal').value,s=id?saldoDe(id):0,b=$('#lSaldo');b.className='saldo'+(id&&s<=0?' zero':'');b.innerHTML=id?`<b>${fmtN(s)}</b> kits disponíveis em ${h(nomeLocal(id))}`:'Escolha o ponto para ver o saldo'}
+  function add(mat){
+    const id=slug(mat),c=id&&S.colabs.get('m-'+id);
+    if(!c)return msgL('Matrícula não está na lista importada.');
+    if(lista.some(x=>x.id===id))return msgL(`${h(c.nome)} já está na lista.`);
+    const d=entregasPorMat().get(id);
+    if(d)return msgL(`${h(c.nome)} já recebeu kit em ${h(nomeLocal(d.origem))}.`);
+    lista.push({id,mat:c.matricula,nome:c.nome,setor:c.setor||'',situacao:c.situacao||null,nasc:c.nasc||null,localId:c.localId||null,conf:false});
+    msgL('');$('#lMat').value='';render();$('#lMat').focus();
+  }
+  function render(){
+    const list=$('#lList');
+    list.innerHTML=lista.length?`<p class="note"><b>${fmtN(lista.length)}</b> colaborador(es) · ${fmtN(lista.length)} kit(s)</p><div class="tbl"><table class="rsp"><thead><tr><th>Colaborador</th><th>Matrícula</th><th>Situação</th><th>Nascimento</th><th></th></tr></thead><tbody>${lista.map((x,k)=>`<tr><td class="first">${h(x.nome)}</td>${td('Matrícula',`<span class="mono">${h(x.mat)}</span>`)}${td('Situação',x.situacao&&norm(x.situacao)!=='ativo'?`<span class="pill p-flag">${h(x.situacao)}</span>`:h(x.situacao||'—'))}${td('Nascimento',x.nasc?`${h(x.nasc)}<br><label class="chk"><input type="checkbox" data-conf="${k}" ${x.conf?'checked':''}>Conferi</label>`:'não cadastrada')}<td><button type="button" class="btn ghost" data-rm="${k}">Remover</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Nenhum colaborador adicionado ainda.</div>';
+    list.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{lista.splice(+b.dataset.rm,1);render()});
+    list.querySelectorAll('[data-conf]').forEach(b=>b.onchange=()=>{lista[+b.dataset.conf].conf=b.checked});
+    $('#lGo').disabled=!lista.length;
+  }
+  $('#lLocal').onchange=showSaldoL;
+  $('#lAdd').onclick=()=>add($('#lMat').value.trim());
+  $('#lMat').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add($('#lMat').value.trim())}};
+  $('#lBuscaBtn').onclick=()=>{const b=$('#lBusca');b.hidden=!b.hidden;if(!b.hidden)$('#lBuscaQ').focus()};
+  $('#lBuscaQ').oninput=()=>{
+    const toks=norm($('#lBuscaQ').value).split(/\s+/).filter(Boolean),res=$('#lBuscaRes');
+    if(toks.join('').length<3){res.innerHTML='<p class="note">Digite pelo menos nome e sobrenome.</p>';return}
+    const hits=[...S.colabs.values()].filter(c=>{const n=norm(c.nome);return toks.every(t=>n.includes(t))}).sort((a,b)=>a.nome.localeCompare(b.nome)).slice(0,20);
+    res.innerHTML=hits.length?hits.map(c=>`<button type="button" class="btn ghost bsel" data-m="${h(c.matricula)}" style="display:block;width:100%;text-align:left;margin:4px 0">${h(c.nome)} <span class="mono">· ${h(c.matricula)}</span><small> ${h(c.setor||'')}</small></button>`).join(''):'<p class="note">Ninguém encontrado com esse nome.</p>';
+    res.querySelectorAll('.bsel').forEach(btn=>btn.onclick=()=>{add(btn.dataset.m);$('#lBuscaQ').value='';res.innerHTML=''});
+  };
+  $('#fLote').onsubmit=async e=>{e.preventDefault();
+    const local=$('#lLocal').value,rm=$('#lRetMat').value.trim(),rn=$('#lRetNome').value.trim();
+    if(!local)return msgL('Escolha o ponto de entrega.');
+    if(!slug(rm)||!rn)return msgL('Informe a matrícula e o nome de quem retira.');
+    if(!$('#lRetOk').checked)return msgL('Marque a declaração de autorização da retirada.');
+    if(!lista.length)return msgL('Adicione pelo menos um colaborador.');
+    if(saldoDe(local)<lista.length)return msgL(`Saldo insuficiente em ${h(nomeLocal(local))}: ${fmtN(saldoDe(local))} kit(s) para ${fmtN(lista.length)} pessoa(s). Lance uma entrada ou reduza a lista.`);
+    const go=$('#lGo');go.disabled=true;
+    try{
+      const ts=Date.now();
+      const items=lista.map(x=>{
+        const movRef=S.db.collection('movimentos').doc(),ref=S.db.doc('matriculas/m-'+x.id);
+        const extra={nasc:!x.nasc?'sem_cadastro':x.conf?'conferida':'nao_conferida'};
+        if(x.localId&&x.localId!==local)extra.foraPonto=x.localId;
+        if(x.setor)extra.setor=x.setor;
+        if(x.situacao)extra.situacao=x.situacao;
+        const mov={tipo:'entrega',origem:local,qtd:1,colab:x.nome,matricula:x.mat,obs:'',...extra,retiradoPor:rm,retiradoPorNome:rn,por:S.me.id,porNome:S.me.nome,porLogin:S.me.login,dev:null,ts};
+        return {x,movRef,ref,mov};
+      });
+      // tudo ou nada: se alguém já recebeu, nenhuma entrega do lote é gravada
+      const clashes=await S.db.runTransaction(async t=>{
+        const snaps=await Promise.all(items.map(i=>t.get(i.ref)));
+        const bad=items.filter((_,k)=>snaps[k].exists).map(i=>i.x.id);
+        if(bad.length)return bad;
+        items.forEach(i=>{t.set(i.movRef,i.mov);t.set(i.ref,{movId:i.movRef.id,localId:local,por:S.me.id,porNome:S.me.nome,ts,matricula:i.x.mat})});
+        return [];
+      });
+      if(clashes.length){
+        const nomes=lista.filter(x=>clashes.includes(x.id)).map(x=>h(x.nome));
+        lista=lista.filter(x=>!clashes.includes(x.id));render();
+        return msgL(`Nenhuma entrega foi gravada. Já receberam kit: ${nomes.join(', ')}. Eles foram removidos da lista; confirme a retirada de novo.`);
+      }
+      msgL('');toast(`${fmtN(items.length)} kit(s) registrado(s) para ${h(rn)}.`);
+      lista=[];$('#lRetMat').value='';$('#lRetNome').value='';$('#lRetOk').checked=false;render();
+    }catch(err){if(err&&err.code)handleWriteErr(err);else msgL('Não foi possível registrar. Tente de novo.')}
+    finally{go.disabled=!lista.length}
+  };
+}
 function vTransferir(){
   setView(`<div class="grid2"><section class="panel"><div><h1>Transferir estoque</h1><p class="sub">Sai da origem e entra no destino no mesmo lançamento, com o seu login.</p></div>
    <form id="fTr"><label for="tOrig">Origem<select id="tOrig" required></select></label><div class="saldo" id="tSaldo"></div>
