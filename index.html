@@ -517,6 +517,8 @@ function vEntregar(){
      <label for="eObs">Observação (opcional)<input id="eObs" placeholder="ex.: retirado por terceiro autorizado"></label></div>
     <label class="chk"><input type="checkbox" id="eTerc">Retirada feita por outra pessoa (pai, mãe, filho, colega)</label>
     <div id="eTercBox" hidden><div class="row"><label for="eRetMat">Matrícula de quem retira<input id="eRetMat" inputmode="numeric" autocomplete="off"></label><label for="eRetNome">Nome de quem retira<input id="eRetNome" autocomplete="off"></label></div>
+     <button type="button" class="btn ghost" id="eRetBuscaBtn">Não sei a matrícula de quem retira: buscar por nome</button>
+     <div id="eRetBusca" hidden><label for="eRetBuscaQ">Nome e sobrenome<input id="eRetBuscaQ" autocomplete="off" placeholder="ex.: carlos gonzaga"></label><div id="eRetBuscaRes"></div></div>
      <label class="chk"><input type="checkbox" id="eRetOk">Declaro que o colaborador autorizou esta retirada</label></div>
     <div id="eForce" hidden><label class="chk"><input type="checkbox" id="eForceChk">Entregar mesmo assim (fica sinalizado no histórico)</label></div>
     <div id="eMsg"></div><button class="btn" id="eBtn">Confirmar entrega</button></form></section>
@@ -554,7 +556,18 @@ function vEntregar(){
     res.innerHTML=hits.length?hits.map(c=>`<button type="button" class="btn ghost bsel" data-m="${h(c.matricula)}" style="display:block;width:100%;text-align:left;margin:4px 0">${h(c.nome)} <span class="mono">· ${h(c.matricula)}</span><small> ${h(c.setor||'')}${c.situacao&&norm(c.situacao)!=='ativo'?' · '+h(c.situacao):''}</small></button>`).join(''):'<p class="note">Ninguém encontrado com esse nome.</p>';
     res.querySelectorAll('.bsel').forEach(btn=>btn.onclick=()=>{$('#eMat').value=btn.dataset.m;$('#eBusca').hidden=true;$('#eBuscaQ').value='';lookup(true);$('#eNome').focus()});
   };
-  $('#eTerc').onchange=()=>{const on=$('#eTerc').checked;$('#eTercBox').hidden=!on;if(!on){$('#eRetMat').value='';$('#eRetNome').value='';$('#eRetOk').checked=false}};
+  // busca por nome reutilizável: pick(matrícula, nome) ao tocar no resultado
+  const nameSearch=(qEl,resEl,pick)=>{qEl.oninput=()=>{
+    const toks=norm(qEl.value).split(/\s+/).filter(Boolean);
+    if(toks.join('').length<3){resEl.innerHTML='<p class="note">Digite pelo menos nome e sobrenome.</p>';return}
+    const hits=[...S.colabs.values()].filter(c=>{const n=norm(c.nome);return toks.every(t=>n.includes(t))}).sort((a,b)=>a.nome.localeCompare(b.nome)).slice(0,20);
+    resEl.innerHTML=hits.length?hits.map(c=>`<button type="button" class="btn ghost bsel" data-m="${h(c.matricula)}" data-n="${h(c.nome)}" style="display:block;width:100%;text-align:left;margin:4px 0">${h(c.nome)} <span class="mono">· ${h(c.matricula)}</span><small> ${h(c.setor||'')}</small></button>`).join(''):'<p class="note">Ninguém encontrado com esse nome.</p>';
+    resEl.querySelectorAll('.bsel').forEach(btn=>btn.onclick=()=>pick(btn.dataset.m,btn.dataset.n))}};
+  // quem retira: ao digitar a matrícula, mostra o nome; também pode buscar por nome
+  $('#eRetMat').oninput=()=>{const id=slug($('#eRetMat').value.trim()),c=id&&S.colabs.get('m-'+id);if(c)$('#eRetNome').value=c.nome};
+  nameSearch($('#eRetBuscaQ'),$('#eRetBuscaRes'),(m,n)=>{$('#eRetMat').value=m;$('#eRetNome').value=n;$('#eRetBusca').hidden=true;$('#eRetBuscaQ').value='';$('#eRetBuscaRes').innerHTML=''});
+  $('#eRetBuscaBtn').onclick=()=>{const b=$('#eRetBusca');b.hidden=!b.hidden;if(!b.hidden)$('#eRetBuscaQ').focus()};
+  $('#eTerc').onchange=()=>{const on=$('#eTerc').checked;$('#eTercBox').hidden=!on;if(!on){$('#eRetMat').value='';$('#eRetNome').value='';$('#eRetOk').checked=false;$('#eRetBusca').hidden=true}};
   $('#fEnt').onsubmit=async e=>{e.preventDefault();
     const local=$('#eLocal').value,mat=$('#eMat').value.trim(),matId=slug(mat),qtd=parseInt($('#eQtd').value,10);
     const msg=t=>$('#eMsg').innerHTML=t?`<div class="alert">${t}</div>`:'';
