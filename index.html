@@ -305,7 +305,8 @@ function handleWriteErr(e){
   if(e&&e.handled)return;
   if(e&&e.code==='quota_exceeded')toast('O banco atingiu o limite de registros. Exporte o histórico e fale com o administrador.');
   else if(e&&e.code==='invalid_argument'){S.readOnly=true;toast('Seu acesso é somente leitura. Peça ao dono do app acesso de Colaborador.')}
-  else toast('Não foi possível salvar agora. Verifique a conexão e tente de novo.');
+  else if(e&&e.code==='permission-denied')toast('Seu perfil não tem permissão para esta ação. Peça ao administrador para verificar o seu nível de acesso.');
+  else toast(`Não foi possível salvar agora${e&&e.code?' ('+e.code+')':''}. Verifique a conexão e tente de novo.`);
 }
 
 // ---------- backend (Firebase) ----------
@@ -579,6 +580,7 @@ function vEntregar(){
     const terc=$('#eTerc').checked;
     if(terc&&(!slug($('#eRetMat').value.trim())||!$('#eRetNome').value.trim()))return msg('Informe a matrícula e o nome de quem está retirando.');
     if(terc&&!$('#eRetOk').checked)return msg('Marque a declaração de autorização da retirada.');
+    if(terc&&slug($('#eRetMat').value.trim())===matId)return msg('Quem retira não pode ser o próprio colaborador. Desmarque a opção de retirada por outra pessoa.');
     const btn=$('#eBtn');btn.disabled=true;
     try{
       const extra={};if(!c&&S.colabs.size)extra.foraLista=true;if(c&&c.localId&&c.localId!==local)extra.foraPonto=c.localId;if(c&&c.setor)extra.setor=c.setor;
@@ -662,6 +664,7 @@ function vLote(){
     if(!slug(rm)||!rn)return msgL('Informe a matrícula e o nome de quem retira.');
     if(!$('#lRetOk').checked)return msgL('Marque a declaração de autorização da retirada.');
     if(!lista.length)return msgL('Adicione pelo menos um colaborador.');
+    if(lista.some(x=>x.id===slug(rm)))return msgL('Quem retira não pode estar na lista de quem leva. Remova essa pessoa da lista.');
     if(saldoDe(local)<lista.length)return msgL(`Saldo insuficiente em ${h(nomeLocal(local))}: ${fmtN(saldoDe(local))} kit(s) para ${fmtN(lista.length)} pessoa(s). Lance uma entrada ou reduza a lista.`);
     const go=$('#lGo');go.disabled=true;
     try{
