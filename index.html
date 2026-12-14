@@ -303,7 +303,8 @@ async function addMov(data){
 }
 function handleWriteErr(e){
   if(e&&e.handled)return;
-  if(e&&e.code==='quota_exceeded')toast('O banco atingiu o limite de registros. Exporte o histórico e fale com o administrador.');
+  if(e&&(e.code==='quota_exceeded'||e.code==='resource-exhausted'))toast('O limite diário de uso do banco foi atingido. Nada foi gravado. Tente novamente amanhã ou avise o administrador.');
+  else if(e&&e.code==='quota_exceeded')toast('O banco atingiu o limite de registros. Exporte o histórico e fale com o administrador.');
   else if(e&&e.code==='invalid_argument'){S.readOnly=true;toast('Seu acesso é somente leitura. Peça ao dono do app acesso de Colaborador.')}
   else if(e&&e.code==='permission-denied')toast('Seu perfil não tem permissão para esta ação. Peça ao administrador para verificar o seu nível de acesso.');
   else toast(`Não foi possível salvar agora${e&&e.code?' ('+e.code+')':''}. Verifique a conexão e tente de novo.`);
